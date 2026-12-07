@@ -11,13 +11,21 @@ async function fetchHomeDataUncached() {
   const [categoriesRes, jobsRes, alertsRes] = await Promise.all([
     query<Category>('SELECT id, name, slug, color_code, order_index FROM categories ORDER BY order_index ASC'),
     query<Job>(`
-      SELECT 
-        j.id, j.category_id, j.title, j.slug, j.department, j.post_date, j.is_featured,
-        j.age_limit, j.vacancy_details, j.short_info,
-        c.name as category_name, c.slug as category_slug, c.color_code as category_color 
-      FROM jobs j 
-      JOIN categories c ON j.category_id = c.id 
-      ORDER BY j.id DESC
+      SELECT
+        id, category_id, title, slug, department, post_date, is_featured,
+        age_limit, vacancy_details, short_info,
+        category_name, category_slug, category_color
+      FROM (
+        SELECT 
+          j.id, j.category_id, j.title, j.slug, j.department, j.post_date, j.is_featured,
+          j.age_limit, j.vacancy_details, LEFT(COALESCE(j.short_info, ''), 240) as short_info,
+          c.name as category_name, c.slug as category_slug, c.color_code as category_color,
+          ROW_NUMBER() OVER (PARTITION BY j.category_id ORDER BY j.id DESC) as rn
+        FROM jobs j 
+        JOIN categories c ON j.category_id = c.id 
+      ) ranked
+      WHERE rn <= 25
+      ORDER BY id DESC
     `),
     query<TickerAlert>('SELECT id, text, link, is_active FROM ticker_alerts WHERE is_active = true ORDER BY id DESC LIMIT 10')
   ]);
